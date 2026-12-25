@@ -10,8 +10,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -20,6 +23,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Date;
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.startsWith;
@@ -37,10 +43,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
+// Boot loads this file anyway, but naming it here makes it win over environment variables and profile files too.
+@TestPropertySource("classpath:config/application.properties")
 class ApplicationStartupTest {
 
     private static final String PASSWORD = "correct-password";
     private static final long ONE_HOUR = 3_600_000;
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private MockMvc mockMvc;
@@ -76,6 +87,12 @@ class ApplicationStartupTest {
                 Integer.class);
 
         assertEquals(1, historyTables);
+    }
+
+    /** Boot adds a default user and logs its generated password unless something stops it. */
+    @Test
+    void startup_NoDefaultUser() {
+        assertEquals(0, context.getBeanNamesForType(UserDetailsService.class).length);
     }
 
     @Test
@@ -123,14 +140,13 @@ class ApplicationStartupTest {
                 .andExpect(content().string(""));
     }
 
+    // These tests call the real server, because MockMvc doesn't forward an escaped exception to /error.
+    // Odd: a missing token and every kind of bad token give 403 with an empty body, not 401.
+
     @Test
     void request_ValidToken_IsAccepted() throws Exception {
-        expectAccepted(token(secret, ONE_HOUR));
+        assertEquals(200, validateTokenOverHttp(token(secret, ONE_HOUR)).statusCode());
     }
-
-    // Odd: every rejected token gives 403 with an empty body, not 401. JwtFilter lets the jjwt exception escape
-    // and Spring Security then blocks the forward to /error. MockMvc has no such forward, so these tests call
-    // the real server.
 
     @Test
     void request_MissingToken_ReturnsEmptyForbidden() throws Exception {
@@ -154,7 +170,7 @@ class ApplicationStartupTest {
 
     /** The client sends Dart's DateTime.toIso8601String(), a date with a time, into a LocalDate field. */
     @Test
-    void bulkUsage_ClientDateFormat_StoresTheDate() throws Exception {
+    void bulkUsage_ClientDateFormat_StoresTheUsage() throws Exception {
         String bearer = "Bearer " + token(secret, ONE_HOUR);
         String hours = "0,60" + ",0".repeat(22);
 
@@ -167,6 +183,15 @@ class ApplicationStartupTest {
                                 """.formatted(hours)))
                 .andExpect(status().isAccepted())
                 .andExpect(content().string("Application usage info updated successfully."));
+
+        List<Object> storedRow = List.copyOf(jdbcTemplate.queryForMap("""
+                SELECT a.name, a.package_name, a.category, h.date, h.hour, h.seconds_spent
+                FROM application_hourly_usages h
+                JOIN applications a ON a.id = h.application_id
+                JOIN users u ON u.id = h.user_id
+                WHERE u.email = ?
+                """, email).values());
+        assertEquals(List.of("Chrome", "com.android.chrome", "Browser", Date.valueOf("2026-12-25"), 1, 60), storedRow);
 
         mockMvc.perform(get("/api/appUsage/lastUpdate").header("Authorization", bearer))
                 .andExpect(status().isOk())
@@ -198,17 +223,19 @@ class ApplicationStartupTest {
     }
 
     private void expectEmptyForbidden(String token) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(
-                URI.create("http://localhost:" + port + "/api/users/validateToken"));
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
-
-        HttpResponse<String> response = HttpClient.newHttpClient()
-                .send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = validateTokenOverHttp(token);
 
         assertEquals(403, response.statusCode());
         assertEquals("", response.body());
+    }
+
+    private HttpResponse<String> validateTokenOverHttp(String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/users/validateToken")).timeout(Duration.ofSeconds(30));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     /** A token for the registered user, built by the app's own code with the given key and lifetime. */

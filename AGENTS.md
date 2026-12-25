@@ -96,7 +96,8 @@ Things to know:
 - jjwt reads its JSON with Gson, so the JWT code doesn't depend on Jackson. HTTP bodies still use Jackson.
 - Dependabot alert #1 (jjwt-impl ≤ 0.13.0, decompression of encrypted tokens) still matches our version. The app
   only issues and accepts signed tokens, and its parser has no decryption key, so an encrypted token is rejected
-  before anything is decompressed. Keep it that way, or upgrade first.
+  before anything is decompressed. No fixed release exists yet, so don't add a
+  decryption key until one does.
 - `JwtFilter` sets the security context. **Every controller also re-extracts the token from the
   `Authorization` header** and calls `jwtUtils.extractUserId(...)`. If you add an endpoint, follow the same
   pattern for now, or refactor all of them to `@AuthenticationPrincipal` at once. Don't mix the two.
@@ -184,21 +185,24 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 ## Tests
 
 - Mostly plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
-  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 27 tests in total.
+  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 29 tests in total.
 - `ApplicationStartupTest` starts the whole app on in-memory H2: register, login, token checks, the bulk upload
-  with the client's date format, and that Flyway runs at startup. It pins today's behaviour, even where it is odd,
-  so a change that is meant to alter that behaviour updates the test. Rejected tokens are tested through a real
-  port, because MockMvc doesn't forward to `/error` and would show the exception instead of the 403.
+  with the client's date format, and that at startup Flyway runs and Boot adds no default user. It pins today's
+  behaviour, even where it is odd, so a change that is meant to alter that behaviour updates the test. Rejected
+  tokens are tested through a real port, because MockMvc doesn't forward to `/error` and would show the exception
+  instead of the 403.
 - **H2 is for startup, security and JSON only.** Repository, query and schema tests wait for the MariaDB
   Testcontainers task: use `@DataJpaTest` there, because H2 won't reproduce MariaDB's quoting or UUID behaviour.
 - `src/test/resources/config/application.properties` loads on top of the main `application.properties` in every
-  Spring test, so no test uses the real datasource or JWT secret. It has to stay in `config/`: directly under
-  `resources/` it would replace the main file instead of overriding it.
+  Spring test. It has to stay in `config/`: directly under `resources/` it would replace the main file instead of
+  overriding it. **Every test class that starts Spring also needs
+  `@TestPropertySource("classpath:config/application.properties")`**, or a `SPRING_DATASOURCE_URL` variable or an
+  active profile would point the test at a real database.
 - `UserControllerTest` had 2 stale tests that went unnoticed until CI first ran (fixed in HF-17).
 - `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
   `checkPassword` (it goes through `PasswordEncoder.matches`).
 - `JwtUtilsTest` covers reading a token back, a token issued by jjwt 0.11.5, and rejecting a forged compressed
-  token before it is decompressed.
+  token and an encrypted one before anything is decompressed.
 - The habit heuristic in `AppUsageService` and `SRHIService` have **no tests**.
 
 ## CI
