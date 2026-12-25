@@ -13,7 +13,7 @@ for 2.0. If a 2.0 change contradicts something here, update this file in the sam
 | Thing | Value |
 |---|---|
 | Language / runtime | Java 21 (`pom.xml` `java.version`) |
-| Framework | Spring Boot 3.5.16: web, data-jpa, security, oauth2-client (unused), actuator |
+| Framework | Spring Boot 3.5.16: web, data-jpa, security, actuator |
 | DB | MySQL, `jdbc:mysql://localhost:3306/bachelor` |
 | Schema management | `spring.jpa.hibernate.ddl-auto=update`, so **Hibernate owns the schema**. Flyway (`flyway-core` + `flyway-mysql`) is on the classpath, so Boot runs it at every startup, but there's no `db/migration` folder, so it applies nothing. See Conventions before adding a migration to an existing DB. |
 | Auth | Stateless JWT (jjwt 0.11.5, HS256), BCrypt passwords |
@@ -90,6 +90,8 @@ Things to know:
 
 - `POST /api/users/register` and `POST /api/users/login` are public. Everything else is `authenticated()`
   via `SecurityConfig`.
+- `BackendApplication` excludes `UserDetailsServiceAutoConfiguration`. Without that, Boot creates a default `user`
+  and logs a generated password at every startup.
 - The JWT has subject = email, claim `id` = user UUID, and expiry `jwt.expiration` ms (36,000,000 = 10 h).
   `jwt.refresh.expiration` is defined but unused, and there are no refresh tokens.
 - `JwtFilter` sets the security context. **Every controller also re-extracts the token from the
