@@ -1,6 +1,7 @@
 package com.example.backend.utils;
 
 import com.example.backend.model.User;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,15 @@ class JwtUtilsTest {
                 + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
 
         assertThrows(SignatureException.class, () -> jwtUtils.extractEmail(forged));
+    }
+
+    /** jjwt 0.13.0 can still be made to inflate encrypted tokens, but only by an app that gives it a decryption key. */
+    @Test
+    void extractEmail_EncryptedTokenWithZipHeader_IsRejected() {
+        String encrypted = base64Url("{\"alg\":\"dir\",\"enc\":\"A256GCM\",\"zip\":\"DEF\"}")
+                + ".." + base64Url("iv-12-bytes!") + "." + base64Url("payload") + "." + base64Url("sixteen-byte-tag");
+
+        assertThrows(UnsupportedJwtException.class, () -> jwtUtils.extractEmail(encrypted));
     }
 
     private void assertTokenIsAccepted(String token) {
