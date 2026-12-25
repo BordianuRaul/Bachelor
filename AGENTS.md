@@ -193,6 +193,9 @@ and `JournalMapperUtils` exist but no endpoint uses them).
   overriding it. **Every test class that starts Spring also needs
   `@TestPropertySource("classpath:config/application.properties")`**, or a `SPRING_DATASOURCE_URL` variable or an
   active profile would point the test at a real database.
+- `UserControllerTest` had 2 stale tests that went unnoticed until CI first ran (fixed in HF-17).
+- `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
+  `checkPassword` (it goes through `PasswordEncoder.matches`).
 - The habit heuristic in `AppUsageService` and `SRHIService` have **no tests**.
 
 ## CI
