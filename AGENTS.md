@@ -96,8 +96,7 @@ Things to know:
 - jjwt reads its JSON with Gson, so the JWT code doesn't depend on Jackson. HTTP bodies still use Jackson.
 - Dependabot alert #1 (jjwt-impl ≤ 0.13.0, decompression of encrypted tokens) still matches our version. The app
   only issues and accepts signed tokens, and its parser has no decryption key, so an encrypted token is rejected
-  before anything is decompressed. No fixed release exists yet, so don't add a
-  decryption key until one does.
+  before anything is decompressed. No fixed release exists yet, so don't add a decryption key until one does.
 - `JwtFilter` sets the security context. **Every controller also re-extracts the token from the
   `Authorization` header** and calls `jwtUtils.extractUserId(...)`. If you add an endpoint, follow the same
   pattern for now, or refactor all of them to `@AuthenticationPrincipal` at once. Don't mix the two.
