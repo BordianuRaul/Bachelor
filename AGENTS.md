@@ -180,19 +180,19 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 ## Tests
 
 - Mostly plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
-  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 24 tests in total.
+  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 25 tests in total.
 - `ApplicationStartupTest` starts the whole app on in-memory H2: register, login, token checks, the bulk upload
-  with the client's date format, and that Flyway runs at startup. It pins today's behaviour, even where it is odd,
-  so a change that is meant to alter that behaviour updates the test. Rejected tokens are tested through a real
-  port, because MockMvc doesn't forward to `/error` and would show the exception instead of the 403.
+  with the client's date format, and that at startup Flyway runs and Boot adds no default user. It pins today's
+  behaviour, even where it is odd, so a change that is meant to alter that behaviour updates the test. Rejected
+  tokens are tested through a real port, because MockMvc doesn't forward to `/error` and would show the exception
+  instead of the 403.
 - **H2 is for startup, security and JSON only.** Repository, query and schema tests wait for the MariaDB
   Testcontainers task: use `@DataJpaTest` there, because H2 won't reproduce MariaDB's quoting or UUID behaviour.
 - `src/test/resources/config/application.properties` loads on top of the main `application.properties` in every
-  Spring test, so no test uses the real datasource or JWT secret. It has to stay in `config/`: directly under
-  `resources/` it would replace the main file instead of overriding it.
-- `UserControllerTest` had 2 stale tests that went unnoticed until CI first ran (fixed in HF-17).
-- `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
-  `checkPassword` (it goes through `PasswordEncoder.matches`).
+  Spring test. It has to stay in `config/`: directly under `resources/` it would replace the main file instead of
+  overriding it. **Every test class that starts Spring also needs
+  `@TestPropertySource("classpath:config/application.properties")`**, or a `SPRING_DATASOURCE_URL` variable or an
+  active profile would point the test at a real database.
 - The habit heuristic in `AppUsageService` and `SRHIService` have **no tests**.
 
 ## CI
