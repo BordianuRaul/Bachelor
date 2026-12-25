@@ -36,7 +36,8 @@ Bachelor/
       utils/        JwtUtils, JwtFilter, SecurityConfig, PasswordEncoderConfig, WebConfig (CORS),
                     JournalMapperUtils
     src/main/resources/application.properties
-    src/test/java/...           Mockito-only unit tests (no Spring context, no DB)
+    src/test/java/...           Mockito unit tests, plus ApplicationStartupTest (whole app on in-memory H2)
+    src/test/resources/config/  test overrides of application.properties (H2, dummy JWT secret)
 ```
 
 Layering is controller → service → repository. Controllers also parse the JWT themselves (see Auth).
@@ -46,7 +47,7 @@ Layering is controller → service → repository. Controllers also parse the JW
 ```bash
 cd backend
 ./mvnw spring-boot:run          # needs a local MySQL with a `bachelor` database
-./mvnw test                     # unit tests; no DB needed
+./mvnw test                     # all tests; no DB needed (H2 in memory)
 ./mvnw -DskipTests package      # jar in target/
 ```
 
@@ -98,9 +99,9 @@ Things to know:
 - If a token is expired or malformed, `JwtFilter` lets the jjwt exception escape. The request is then
   forwarded to `/error`, which `SecurityConfig` doesn't permit, and with no `httpBasic`/`formLogin` the entry
   point is `Http403ForbiddenEntryPoint`. So the client gets **403 with an empty body**, not a clean 401. The
-  same goes for a missing token and for any exception a controller doesn't catch. (Derived from the config;
-  not yet observed against a running server.) The controllers' own "invalid token" branches are effectively
-  unreachable.
+  same goes for a missing token and for any exception a controller doesn't catch. `ApplicationStartupTest`
+  pins this for missing, malformed, expired and wrongly signed tokens. The controllers' own "invalid token"
+  branches are effectively unreachable.
 
 ## API surface
 
@@ -178,15 +179,24 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 
 ## Tests
 
-- Plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). No `@SpringBootTest`/`@DataJpaTest`, so nothing
-  covers the repositories, queries or security config. `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
-  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 12 tests in total.
+- Mostly plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
+  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 25 tests in total.
+- `ApplicationStartupTest` starts the whole app on in-memory H2: register, login, token checks, the bulk upload
+  with the client's date format, and that at startup Flyway runs and Boot adds no default user. It pins today's
+  behaviour, even where it is odd, so a change that is meant to alter that behaviour updates the test. Rejected
+  tokens are tested through a real port, because MockMvc doesn't forward to `/error` and would show the exception
+  instead of the 403.
+- **H2 is for startup, security and JSON only.** Repository, query and schema tests wait for the MariaDB
+  Testcontainers task: use `@DataJpaTest` there, because H2 won't reproduce MariaDB's quoting or UUID behaviour.
+- `src/test/resources/config/application.properties` loads on top of the main `application.properties` in every
+  Spring test. It has to stay in `config/`: directly under `resources/` it would replace the main file instead of
+  overriding it. **Every test class that starts Spring also needs
+  `@TestPropertySource("classpath:config/application.properties")`**, or a `SPRING_DATASOURCE_URL` variable or an
+  active profile would point the test at a real database.
 - `UserControllerTest` had 2 stale tests that went unnoticed until CI first ran (fixed in HF-17).
 - `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
   `checkPassword` (it goes through `PasswordEncoder.matches`).
-- `AppUsageService`, `SRHIService` and the JWT code have **no tests**.
-- For anything touching queries or the schema in 2.0, add `@DataJpaTest` against Testcontainers MySQL
-  (H2 won't reproduce MySQL's quoting or UUID behaviour).
+- The habit heuristic in `AppUsageService` and `SRHIService` have **no tests**.
 
 ## CI
 
