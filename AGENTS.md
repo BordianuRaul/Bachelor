@@ -16,7 +16,7 @@ for 2.0. If a 2.0 change contradicts something here, update this file in the sam
 | Framework | Spring Boot 3.5.16: web, data-jpa, security, oauth2-client (unused), actuator |
 | DB | MySQL, `jdbc:mysql://localhost:3306/bachelor` |
 | Schema management | `spring.jpa.hibernate.ddl-auto=update`, so **Hibernate owns the schema**. Flyway (`flyway-core` + `flyway-mysql`) is on the classpath, so Boot runs it at every startup, but there's no `db/migration` folder, so it applies nothing. See Conventions before adding a migration to an existing DB. |
-| Auth | Stateless JWT (jjwt 0.11.5, HS256), BCrypt passwords |
+| Auth | Stateless JWT (jjwt 0.13.0 with `jjwt-gson`, HS256), BCrypt passwords |
 | Boilerplate | Lombok, version managed by the Boot parent (1.18.46) |
 | Build | Maven wrapper (`backend/mvnw`) |
 | CI | `.github/workflows/build.yml` (repo root): `./mvnw -B verify` on JDK 21, then a SonarCloud step that is **currently broken** (see CI) |
@@ -93,6 +93,10 @@ Things to know:
   via `SecurityConfig`.
 - The JWT has subject = email, claim `id` = user UUID, and expiry `jwt.expiration` ms (36,000,000 = 10 h).
   `jwt.refresh.expiration` is defined but unused, and there are no refresh tokens.
+- jjwt reads its JSON with Gson, so the JWT code doesn't depend on Jackson. HTTP bodies still use Jackson.
+- Dependabot alert #1 (jjwt-impl ≤ 0.13.0, decompression of encrypted tokens) still matches our version. The app
+  only issues and accepts signed tokens, and its parser has no decryption key, so an encrypted token is rejected
+  before anything is decompressed. Keep it that way, or upgrade first.
 - `JwtFilter` sets the security context. **Every controller also re-extracts the token from the
   `Authorization` header** and calls `jwtUtils.extractUserId(...)`. If you add an endpoint, follow the same
   pattern for now, or refactor all of them to `@AuthenticationPrincipal` at once. Don't mix the two.
@@ -180,7 +184,7 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 ## Tests
 
 - Mostly plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
-  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 24 tests in total.
+  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 27 tests in total.
 - `ApplicationStartupTest` starts the whole app on in-memory H2: register, login, token checks, the bulk upload
   with the client's date format, and that Flyway runs at startup. It pins today's behaviour, even where it is odd,
   so a change that is meant to alter that behaviour updates the test. Rejected tokens are tested through a real
@@ -193,6 +197,8 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 - `UserControllerTest` had 2 stale tests that went unnoticed until CI first ran (fixed in HF-17).
 - `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
   `checkPassword` (it goes through `PasswordEncoder.matches`).
+- `JwtUtilsTest` covers reading a token back, a token issued by jjwt 0.11.5, and rejecting a forged compressed
+  token before it is decompressed.
 - The habit heuristic in `AppUsageService` and `SRHIService` have **no tests**.
 
 ## CI
