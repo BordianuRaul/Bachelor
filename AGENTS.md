@@ -90,6 +90,8 @@ Things to know:
 
 - `POST /api/users/register` and `POST /api/users/login` are public. Everything else is `authenticated()`
   via `SecurityConfig`.
+- `BackendApplication` excludes `UserDetailsServiceAutoConfiguration`. Without that, Boot creates a default `user`
+  and logs a generated password at every startup.
 - The JWT has subject = email, claim `id` = user UUID, and expiry `jwt.expiration` ms (36,000,000 = 10 h).
   `jwt.refresh.expiration` is defined but unused, and there are no refresh tokens.
 - `JwtFilter` sets the security context. **Every controller also re-extracts the token from the
