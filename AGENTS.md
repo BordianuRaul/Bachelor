@@ -13,11 +13,11 @@ for 2.0. If a 2.0 change contradicts something here, update this file in the sam
 | Thing | Value |
 |---|---|
 | Language / runtime | Java 21 (`pom.xml` `java.version`) |
-| Framework | Spring Boot 3.4.3: web, data-jpa, security, oauth2-client (unused), actuator |
+| Framework | Spring Boot 3.5.16: web, data-jpa, security, oauth2-client (unused), actuator |
 | DB | MySQL, `jdbc:mysql://localhost:3306/bachelor` |
 | Schema management | `spring.jpa.hibernate.ddl-auto=update`, so **Hibernate owns the schema**. Flyway (`flyway-core` + `flyway-mysql`) is on the classpath, so Boot runs it at every startup, but there's no `db/migration` folder, so it applies nothing. See Conventions before adding a migration to an existing DB. |
 | Auth | Stateless JWT (jjwt 0.11.5, HS256), BCrypt passwords |
-| Boilerplate | Lombok 1.18.36 |
+| Boilerplate | Lombok, version managed by the Boot parent (1.18.46) |
 | Build | Maven wrapper (`backend/mvnw`) |
 | CI | `.github/workflows/build.yml`: `mvn verify` plus SonarCloud (`BordianuRaul_Bachelor`) |
 
