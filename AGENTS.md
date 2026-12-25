@@ -180,9 +180,11 @@ and `JournalMapperUtils` exist but no endpoint uses them).
 
 - Plain JUnit 5 + Mockito (`@InjectMocks`/`@Mock`). No `@SpringBootTest`/`@DataJpaTest`, so nothing
   covers the repositories, queries or security config. `HabitDTOTest`, `HabitTest`, `JournalPageRepositoryTest`,
-  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 9 tests in total.
+  `JournalServiceTest` and `JournalMapperUtilsTest` are empty classes. 12 tests in total.
 - **The suite is red on main**: `UserControllerTest` has 2 stale tests (they expect `save()` and never stub
   `checkPassword`/`JwtUtils`). Nobody noticed because CI never ran. Fixed in HF-17.
+- `UserServiceTest` covers registration (the repository gets the encoded hash, not the raw password) and
+  `checkPassword` (it goes through `PasswordEncoder.matches`).
 - `AppUsageService`, `SRHIService` and the JWT code have **no tests**.
 - For anything touching queries or the schema in 2.0, add `@DataJpaTest` against Testcontainers MySQL
   (H2 won't reproduce MySQL's quoting or UUID behaviour).
